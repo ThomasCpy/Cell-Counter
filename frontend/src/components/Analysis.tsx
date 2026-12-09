@@ -448,6 +448,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
                   label="Brightfield channel"
                   value={s.channel}
                   onChange={setChannel}
+                  wrap
                   disabled={locked}
                   options={(input?.channels.length ? input.channels : [{ channel: 0, images: 0 }, { channel: 1, images: 0 }]).map((c) => ({
                     value: c.channel,

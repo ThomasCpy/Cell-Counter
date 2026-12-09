@@ -75,15 +75,17 @@ export function Button({ children, onClick, disabled, title, icon, size = "sm" }
   );
 }
 
-export function Segmented<T extends string | number>({ value, options, onChange, label, disabled }: {
+/** wrap: separate chips on more than one row, for a long list of options */
+export function Segmented<T extends string | number>({ value, options, onChange, label, disabled, wrap }: {
   value: T;
   options: { value: T; label: ReactNode; disabled?: boolean; title?: string }[];
   onChange: (v: T) => void;
   label: string;
   disabled?: boolean;
+  wrap?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border border-line p-0.5">
+    <div role="radiogroup" aria-label={label} className={wrap ? "flex flex-wrap gap-1.5" : "inline-flex rounded-full border border-line p-0.5"}>
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -95,7 +97,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           onClick={() => onChange(o.value)}
           className={`rounded-full px-3.5 py-1 text-[13px] transition-colors disabled:cursor-default disabled:opacity-45 ${
             value === o.value ? "bg-mist font-semibold text-azure-deep" : "text-slate hover:text-ink"
-          }`}
+          } ${wrap ? (value === o.value ? "border border-azure" : "border border-line") : ""}`}
         >
           {o.label}
         </button>
