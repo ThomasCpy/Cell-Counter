@@ -26,6 +26,9 @@ DEFAULTS = {
     "loader_threads": 0,
 }
 
+# Per plate: the user sets them for each run, so they are not stored
+SESSION_ONLY = ("input_dirs", "output_dir", "timing")
+
 TRIES = 6
 
 _lock = threading.Lock()
@@ -50,9 +53,13 @@ def _read() -> dict | None:
     return None
 
 
+def _kept(values: dict | None) -> dict:
+    return {k: v for k, v in (values or {}).items() if k in DEFAULTS and k not in SESSION_ONLY}
+
+
 def load() -> dict:
     data = dict(DEFAULTS)
-    data.update({k: v for k, v in (_read() or {}).items() if k in DEFAULTS})
+    data.update(_kept(_read()))
     return data
 
 
@@ -60,7 +67,7 @@ def save(partial: dict) -> dict:
     with _lock:
         stored = _read()
         data = dict(DEFAULTS)
-        data.update({k: v for k, v in (stored or {}).items() if k in DEFAULTS})
+        data.update(_kept(stored))
         data.update({k: v for k, v in (partial or {}).items() if k in DEFAULTS})
         if stored is None:
             return data  # file locked: keep the stored values, do not write defaults over them
@@ -68,7 +75,7 @@ def save(partial: dict) -> dict:
         target = _file()
         temp = target.with_name(f"settings.{os.getpid()}.tmp")
         try:
-            temp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+            temp.write_text(json.dumps(_kept(data), indent=1), encoding="utf-8")
             for attempt in range(TRIES):
                 try:
                     os.replace(temp, target)

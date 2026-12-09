@@ -23,7 +23,7 @@ from counter.device import DeviceCheck  # noqa: E402
 from counter.engine import Engines, list_models  # noqa: E402
 from counter.files import Inventory, scan  # noqa: E402
 from counter.jobs import Jobs  # noqa: E402
-from counter.paths import bundled, default_output_root, frozen  # noqa: E402
+from counter.paths import bundled, frozen  # noqa: E402
 from counter.preview import MAX_FIELDS, Preview, choose_fields  # noqa: E402
 from counter.timing import resolve  # noqa: E402
 
@@ -101,12 +101,7 @@ class Api:
             return {"error": "No image folder."}
         self._inventory = scan(folders)
         self._preview.clear()
-        out = self._inventory.summary(int(channel))
-        name = os.path.basename(folders[0])
-        if len(folders) > 1:
-            name += f" and {len(folders) - 1} more"
-        out["suggested_output"] = str(default_output_root() / name)
-        return out
+        return self._inventory.summary(int(channel))
 
     def input_summary(self, channel: int) -> dict:
         if self._inventory is None:

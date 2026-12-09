@@ -258,7 +258,6 @@ const summary = (folders: string[], channel: number): InputSummary => ({
   fields_min: FIELDS,
   fields_max: FIELDS,
   acquisitions: acquisitions(),
-  suggested_output: `C:\\Users\\lab\\Documents\\Cell Counter results\\${folders[0].split("\\").pop()}${folders.length > 1 ? ` and ${folders.length - 1} more` : ""}`,
 });
 
 /** Same rules as counter/timing.py */

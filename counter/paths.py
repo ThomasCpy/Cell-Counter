@@ -36,7 +36,3 @@ def user_dir() -> Path:
     folder = Path(base) / APP_NAME
     folder.mkdir(parents=True, exist_ok=True)
     return folder
-
-
-def default_output_root() -> Path:
-    return Path.home() / "Documents" / "Cell Counter results"

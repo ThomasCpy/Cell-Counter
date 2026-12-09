@@ -68,7 +68,6 @@ export type InputSummary = {
   fields_min: number;
   fields_max: number;
   acquisitions: Acquisition[];
-  suggested_output?: string;
   error?: string;
 };
 

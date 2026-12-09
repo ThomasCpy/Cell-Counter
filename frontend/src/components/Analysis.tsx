@@ -117,7 +117,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
     });
   }, [timeTable]);
 
-  async function scanFolders(folders: string[], changed: { output: boolean; timing?: Timing } | false) {
+  async function scanFolders(folders: string[], changed: { timing?: Timing } | false) {
     const bridge = api();
     if (!bridge) return;
     if (changed) onSettings({ input_dirs: folders, ...(changed.timing ? { timing: changed.timing } : {}) });
@@ -140,7 +140,6 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
       setInput(found);
       const present = new Set(found.wells.map((w) => w.well));
       setWells((current) => new Set([...current].filter((w) => present.has(w))));
-      if ((changed && changed.output) || !s.output_dir) onSettings({ output_dir: found.suggested_output ?? "" });
     } finally {
       setScanning(false);
     }
@@ -150,12 +149,12 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
     const list = s.input_dirs;
     if (list.some((f) => f.toLowerCase() === path.toLowerCase())) return;
     // A new folder set starts with no time edits; one more folder keeps them
-    scanFolders([...list, path], { output: list.length === 0, timing: list.length === 0 ? {} : undefined });
+    scanFolders([...list, path], { timing: list.length === 0 ? {} : undefined });
   }
 
   function removeFolder(path: string) {
     // Acquisition ids hold the folder position, so time edits reset
-    scanFolders(s.input_dirs.filter((f) => f !== path), { output: false, timing: {} });
+    scanFolders(s.input_dirs.filter((f) => f !== path), { timing: {} });
   }
 
   async function addPasted() {
@@ -215,7 +214,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
     onSettings({ channel });
     if (!input) return;
     const found = await api()?.input_summary(channel);
-    if (found && !found.error) setInput({ ...found, suggested_output: input.suggested_output });
+    if (found && !found.error) setInput(found);
   }
 
   // Preview

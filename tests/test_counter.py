@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -161,6 +163,25 @@ class Timing(unittest.TestCase):
                 {"id": "b", "include": True, "hours": 0.0, "prefix": "p2", "t": 0},
                 {"id": "c", "include": True, "hours": 24.0, "prefix": "p2", "t": 1}]
         self.assertEqual(labels(rows), {"a": "0 h, p1 t0", "b": "0 h, p2 t0", "c": "24 h"})
+
+
+class Settings(unittest.TestCase):
+    def test_folders_not_stored(self):
+        from counter import settings
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"LOCALAPPDATA": tmp}):
+            # File from an earlier version, with folders in it
+            settings._file().write_text(json.dumps({"input_dirs": ["D:/old"], "output_dir": "D:/out",
+                                                    "threshold": 0.6}), encoding="utf-8")
+            loaded = settings.load()
+            self.assertEqual((loaded["input_dirs"], loaded["output_dir"], loaded["threshold"]), ([], "", 0.6))
+            settings.save({"input_dirs": ["D:/new"], "output_dir": "D:/out2", "timing": {"rows": {}},
+                           "min_distance": 7})
+            stored = json.loads(settings._file().read_text(encoding="utf-8"))
+            self.assertNotIn("input_dirs", stored)
+            self.assertNotIn("output_dir", stored)
+            self.assertNotIn("timing", stored)
+            self.assertEqual((stored["threshold"], stored["min_distance"]), (0.6, 7))
 
 
 class Detection(unittest.TestCase):
