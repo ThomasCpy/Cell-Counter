@@ -152,7 +152,16 @@ export type JobStatus = {
   state: "running" | "done" | "failed" | "stopped" | "unknown";
   done: number;
   total: number;
-  info: { step?: string; well?: string; batch?: number; rate?: number; unreadable?: number };
+  info: {
+    step?: string;
+    well?: string;
+    acquisition?: string;
+    batch?: number;
+    rate?: number;
+    unreadable?: number;
+    /** Cells and fields per acquisition and well, counted so far */
+    live?: { counts: Record<string, Record<string, number>>; fields: Record<string, Record<string, number>> };
+  };
   seconds: number;
   result?: unknown;
   error?: string;

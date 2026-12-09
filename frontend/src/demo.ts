@@ -332,6 +332,30 @@ function makeResult(opts: AnalysisOptions): AnalysisResult {
   };
 }
 
+/** Counts so far: acquisitions in order, wells in order, fields in order */
+function liveCounts(result: AnalysisResult, done: number) {
+  const counts: Record<string, Record<string, number>> = {};
+  const fields: Record<string, Record<string, number>> = {};
+  const perAcq = wells.length * FIELDS;
+  const acqs = result.acquisitions ?? [];
+  const index = Math.min(acqs.length - 1, Math.floor(done / perAcq));
+  acqs.slice(0, index + 1).forEach((a, i) => {
+    const imagesDone = i < index ? perAcq : done - index * perAcq;
+    counts[a.id] = {};
+    fields[a.id] = {};
+    for (const w of result.wells ?? []) {
+      const k = wells.indexOf(w.well);
+      const f = Math.max(0, Math.min(FIELDS, imagesDone - k * FIELDS));
+      if (!f) continue;
+      counts[a.id][w.well] = Math.round((w.counts[a.id] * f) / FIELDS);
+      fields[a.id][w.well] = f;
+    }
+  });
+  const current = acqs[index]?.id ?? "";
+  const rem = done - index * perAcq;
+  return { live: { counts, fields }, acquisition: current, well: wells[Math.min(wells.length - 1, Math.floor(rem / FIELDS))] };
+}
+
 const wait = <T,>(value: T, ms = 60) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 
 export const demoApi: Api = {
@@ -412,10 +436,10 @@ export const demoApi: Api = {
     const elapsed = Date.now() - job.started;
     const done = Math.min(job.total, Math.floor((elapsed / job.ms) * job.total));
     const running = elapsed < job.ms;
-    const well = wells[Math.min(wells.length - 1, Math.floor((done / job.total) * wells.length))];
+    const live = job.kind === "analysis" ? liveCounts(job.result as AnalysisResult, done) : null;
     return wait({
       kind: job.kind, state: running ? "running" : "done", done, total: job.total, seconds: elapsed / 1000,
-      info: job.kind === "analysis" ? { well, batch: 12, rate: 25.3, unreadable: 0 } : { step: done ? "Model" : "Loading model" },
+      info: live ? { step: "Counting", batch: 12, rate: 25.3, unreadable: 0, ...live } : { step: done ? "Model" : "Loading model" },
       result: running ? undefined : job.result,
     }, 10);
   },

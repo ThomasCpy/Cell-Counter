@@ -6,6 +6,7 @@ import concurrent.futures
 import json
 import os
 import random
+import threading
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
@@ -96,7 +97,11 @@ def run(images: list[Image], engine, opts: Options, output_dir: str,
     post = concurrent.futures.ThreadPoolExecutor(max_workers=threads)
     post_futures: list[concurrent.futures.Future] = []
     unreadable: list[str] = []
-    state = {"done": 0, "well": "", "batch": 0}
+    state = {"done": 0, "well": "", "batch": 0, "acquisition": ""}
+    # Live plate map: cells and fields per acquisition and well, counted so far
+    live_lock = threading.Lock()
+    live_counts: dict[str, dict[str, int]] = defaultdict(dict)
+    live_fields: dict[str, dict[str, int]] = defaultdict(dict)
 
     def treatment(well: str) -> str:
         return treatments.get(well, "Unknown") if treatments else "Unknown"
@@ -113,6 +118,11 @@ def run(images: list[Image], engine, opts: Options, output_dir: str,
                        f"threshold {opts.threshold:.2f}   minimum distance {opts.min_distance} px")
             qc.save_overlay(qc_dir, im.name, raw, probs, coords, caption)
         info = acq.get(im.acquisition, {})
+        with live_lock:
+            wells = live_counts[im.acquisition]
+            wells[im.well] = wells.get(im.well, 0) + int(len(coords))
+            fields = live_fields[im.acquisition]
+            fields[im.well] = fields.get(im.well, 0) + 1
         return {"Acquisition": im.acquisition, "Folder": info.get("root_name", ""),
                 "Subfolder": im.subfolder, "Run": im.prefix, "Time point": im.time, "Time (h)": h,
                 "Well": im.well, "Field": im.field, "Treatment": treatment(im.well),
@@ -120,8 +130,12 @@ def run(images: list[Image], engine, opts: Options, output_dir: str,
 
     def report() -> None:
         elapsed = max(1e-6, time.time() - started)
-        progress(state["done"], total, well=state["well"], batch=state["batch"],
-                 rate=round(state["done"] / elapsed, 2), unreadable=len(unreadable))
+        with live_lock:
+            live = {"counts": {a: dict(w) for a, w in live_counts.items()},
+                    "fields": {a: dict(w) for a, w in live_fields.items()}}
+        progress(state["done"], total, step="Counting" if state["done"] else "Reading images",
+                 well=state["well"], acquisition=state["acquisition"], batch=state["batch"],
+                 rate=round(state["done"] / elapsed, 2), unreadable=len(unreadable), live=live)
 
     max_pending = threads * 4
 
@@ -140,6 +154,7 @@ def run(images: list[Image], engine, opts: Options, output_dir: str,
             open_futures = [f for f in open_futures if not f.done()]
         state["done"] += len(bucket)
         state["well"] = bucket[-1][0].well
+        state["acquisition"] = bucket[-1][0].acquisition
         state["batch"] = engine.batch_for(bucket[0][1].shape)
         report()
 
@@ -183,6 +198,7 @@ def run(images: list[Image], engine, opts: Options, output_dir: str,
     rows = [f.result() for f in post_futures]
     post.shutdown()
     seconds = round(time.time() - started, 1)
+    report()
 
     if stopped:
         return {"stopped": True, "done": state["done"], "total": total, "seconds": seconds,

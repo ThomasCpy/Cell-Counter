@@ -3,6 +3,7 @@
 python tools/bootstrap.py           Python packages with CUDA PyTorch, Node, interface build, fonts
 python tools/bootstrap.py --ui      Node, interface build and fonts only
 python tools/bootstrap.py --demo    also the demo interface in frontend/dist-demo
+python tools/bootstrap.py --ui --if-stale   build the interface only when its source files changed
 
 Needs a network connection. The system Python, CUDA and other programs do not change
 """
@@ -108,6 +109,17 @@ def node() -> Path:
     return NODE_DIR
 
 
+def stale() -> bool:
+    """Interface source newer than the build, for example after git pull"""
+    built = FRONTEND / "dist" / "index.html"
+    if not built.exists() or not all((FONTS / name).exists() for name in SORA):
+        return True
+    names = ("index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json")
+    sources = [FRONTEND / n for n in names] + list((FRONTEND / "src").rglob("*"))
+    limit = built.stat().st_mtime
+    return any(p.is_file() and p.stat().st_mtime > limit for p in sources)
+
+
 def interface(node_dir: Path, demo: bool) -> None:
     step("Interface")
     env = dict(os.environ, PATH=str(node_dir) + os.pathsep + os.environ.get("PATH", ""))
@@ -117,7 +129,9 @@ def interface(node_dir: Path, demo: bool) -> None:
     else:
         npm = [shutil.which("npm", path=env["PATH"]) or "npm"]
     lock = FRONTEND / "package-lock.json"
-    run([*npm, "ci" if lock.exists() else "install", "--no-audit", "--no-fund"], cwd=FRONTEND, env=env)
+    installed = FRONTEND / "node_modules" / ".package-lock.json"
+    if not installed.exists() or (lock.exists() and lock.stat().st_mtime > installed.stat().st_mtime):
+        run([*npm, "ci" if lock.exists() else "install", "--no-audit", "--no-fund"], cwd=FRONTEND, env=env)
     run([*npm, "run", "build"], cwd=FRONTEND, env=env)
     if demo:
         run([*npm, "run", "build:demo"], cwd=FRONTEND, env=env)
@@ -151,11 +165,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Cell Counter runtime setup")
     parser.add_argument("--ui", action="store_true", help="Node, interface build and fonts only")
     parser.add_argument("--demo", action="store_true", help="also build the demo interface")
+    parser.add_argument("--if-stale", action="store_true", help="with --ui: only when the interface source changed")
     parser.add_argument("--fonts-only", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     RUNTIME.mkdir(exist_ok=True)
     if args.fonts_only:
         fonts()
+        return
+    if args.ui and args.if_stale and not stale():
         return
     if not args.ui:
         python_packages()

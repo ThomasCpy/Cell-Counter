@@ -10,10 +10,9 @@ if not errorlevel 1 set "BOOT=py -3"
 %BOOT% tools\bootstrap.py
 if errorlevel 1 goto fail
 :ui
-if exist "frontend\dist\index.html" goto start
-"runtime\venv\Scripts\python.exe" tools\bootstrap.py --ui
+rem Builds the interface again when its source files changed, for example after git pull
+"runtime\venv\Scripts\python.exe" tools\bootstrap.py --ui --if-stale
 if errorlevel 1 goto fail
-:start
 start "" "runtime\venv\Scripts\pythonw.exe" app.py
 exit /b 0
 :fail

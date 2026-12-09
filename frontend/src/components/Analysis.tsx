@@ -21,6 +21,7 @@ import {
 import { Button, Card, Field, PathField, PrimaryButton, ProgressBar, Segmented, Slider, Stat, Stepper, Warn } from "./controls";
 import { PlatePicker } from "./PlateMap";
 import { PreviewViewer } from "./PreviewViewer";
+import { RunCounts, type RunAcquisition } from "./RunCounts";
 import { TimePoints } from "./TimePoints";
 
 const MAX_TEST_WELLS = 8;
@@ -69,6 +70,8 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
   const [job, setJob] = useState<{ id: string; status: JobStatus | null } | null>(null);
   const [runError, setRunError] = useState("");
   const [lastRun, setLastRun] = useState<AnalysisResult | null>(null);
+  const [panel, setPanel] = useState<"wells" | "counts">("wells");
+  const [runAcqs, setRunAcqs] = useState<RunAcquisition[]>([]);
 
   const gpuChecked = device.state === "done";
   const gpuReady = gpuChecked && !!device.gpu;
@@ -296,6 +299,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
     if (!bridge || !effectiveDevice) return;
     setRunError("");
     setLastRun(null);
+    setRunAcqs(ordered(timeTable?.rows ?? []).map((r) => ({ id: r.id, label: acqLabel(r), short: hoursText(r.hours) })));
     const started = await bridge.analysis_start({
       model_path: s.model_path, device: effectiveDevice, batch_size: s.batch_size, loader_threads: s.loader_threads,
       channel: s.channel, threshold: s.threshold, min_distance: s.min_distance, qc_per_well: s.qc_per_well,
@@ -307,6 +311,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
     }
     const id = started.job;
     setJob({ id, status: null });
+    setPanel("counts");
     follow(id, (status) => {
       setJob({ id, status });
       if (status.state === "done" && status.result) {
@@ -331,6 +336,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
   const present = useMemo(() => new Set(input?.wells.map((w) => w.well) ?? []), [input]);
   const locked = analysisRunning;
   const timeRows = ordered(timeTable?.rows ?? []);
+  const showCounts = panel === "counts" && job !== null;
 
   return (
     <div className="flex min-h-full flex-col">
@@ -544,9 +550,36 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
             </Card>
           </div>
 
-          <Card title="Test wells">
+          <Card
+            title={showCounts ? "Cell counts" : "Test wells"}
+            aside={job && input ? (
+              <Segmented<"wells" | "counts">
+                label="Plate map"
+                value={showCounts ? "counts" : "wells"}
+                onChange={setPanel}
+                options={[
+                  { value: "wells", label: "Test wells" },
+                  { value: "counts", label: "Cell counts" },
+                ]}
+              />
+            ) : undefined}
+          >
             {!input ? (
               <p className="text-[13px] text-slate">No image folder. The plate map shows after the folders are read.</p>
+            ) : showCounts && job ? (
+              <RunCounts
+                key={job.id}
+                plate={input.plate}
+                present={present}
+                acquisitions={runAcqs}
+                counts={job.status?.info.live?.counts ?? {}}
+                fields={job.status?.info.live?.fields ?? {}}
+                current={job.status?.info.acquisition}
+                running={analysisRunning}
+                done={job.status?.done ?? 0}
+                total={job.status?.total ?? 0}
+                treatments={tecan?.map}
+              />
             ) : (
               <>
                 <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -671,7 +704,7 @@ function RunBar({ input, acquisitions, device, deviceName, settings, blockers, j
             <div className="min-w-0 flex-1">
               <div className="mb-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px]">
                 <span className="font-semibold text-ink">
-                  {job?.info.step === "Loading model" || !job?.done ? "Loading model" : "Analysis in progress"}
+                  {!job ? "Starting" : job.info.step === "Counting" ? "Analysis in progress" : job.info.step ?? "Starting"}
                 </span>
                 {job && (
                   <span className="font-mono tabular-nums text-ink">
