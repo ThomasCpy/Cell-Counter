@@ -19,9 +19,9 @@ The app counts cells in brightfield images on the local computer. It does not us
 
 The first start sets up `runtime/`: a Python environment with the CUDA build of PyTorch, a portable Node and the interface build. This takes several minutes. The next starts open the app at once.
 
-### Desktop app and shortcut
+### Desktop app
 
-Double-click `build.cmd` after the first start. The result is `dist/Cell Counter/Cell Counter.exe`, with the models in `dist/Cell Counter/models/`, and a `Cell Counter` shortcut on the desktop. Copy the `dist/Cell Counter` folder to use the app on a different computer with the same Windows version.
+Double-click `build.cmd` after the first start. The result is `dist/Cell Counter/Cell Counter.exe`, with the models in `dist/Cell Counter/models/`. To make a desktop shortcut, right-click the exe, then select Send to, Desktop (create shortcut). Copy the `dist/Cell Counter` folder to use the app on a different computer with the same Windows version.
 
 ### Isolation
 

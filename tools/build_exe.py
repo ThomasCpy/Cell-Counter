@@ -1,14 +1,10 @@
-"""Desktop app build: dist/Cell Counter/Cell Counter.exe and a desktop shortcut
-
-python tools/build_exe.py                 build, copy models, make the shortcut
-python tools/build_exe.py --no-shortcut   build and copy models only
+"""Desktop app build: dist/Cell Counter/Cell Counter.exe with the models
 
 Run with the runtime Python (runtime/venv) after tools/bootstrap.py
 """
 
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import shutil
@@ -105,30 +101,11 @@ def copy_models() -> list[str]:
     return copied
 
 
-def shortcut() -> Path:
-    exe = APP / f"{NAME}.exe"
-    desktop = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
-    link = desktop / f"{NAME}.lnk"
-    script = (
-        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:CC_LINK); "
-        "$s.TargetPath = $env:CC_EXE; $s.WorkingDirectory = $env:CC_DIR; "
-        "$s.IconLocation = $env:CC_EXE + ',0'; $s.Save()"
-    )
-    env = dict(os.environ, CC_LINK=str(link), CC_EXE=str(exe), CC_DIR=str(APP))
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], check=True, env=env)
-    return link
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Cell Counter desktop build")
-    parser.add_argument("--no-shortcut", action="store_true", help="no desktop shortcut")
-    args = parser.parse_args()
     icon = make_icon(BUILD / "icon.ico")
     build(icon)
     models = copy_models()
     print(f"\nModels: {', '.join(models) if models else 'none found, copy them into ' + str(APP / 'models')}")
-    if not args.no_shortcut and os.name == "nt":
-        print(f"Shortcut: {shortcut()}")
     print(f"App: {APP / (NAME + '.exe')}")
 
 

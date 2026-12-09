@@ -1,5 +1,5 @@
 @echo off
-rem Builds dist\Cell Counter\Cell Counter.exe and the desktop shortcut
+rem Builds dist\Cell Counter\Cell Counter.exe
 setlocal
 cd /d "%~dp0"
 if exist "runtime\venv\Scripts\python.exe" goto build
