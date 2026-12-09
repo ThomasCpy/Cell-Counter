@@ -99,9 +99,10 @@ function seedOf(text: string): number {
 
 type Cell = { x: number; y: number; s: number; r: number };
 
-function cellsFor(well: string, field: string): Cell[] {
-  const random = rng(seedOf(`${well}-${field}`));
-  const n = Math.round(BASE[treatmentFor(well)] * (0.85 + random() * 0.3));
+function cellsFor(well: string, field: string, step = 0): Cell[] {
+  const random = rng(seedOf(`${well}-${field}-${step}`));
+  const t = treatmentFor(well);
+  const n = Math.round(BASE[t] * GROWTH[t][step] * (0.85 + random() * 0.3));
   const out: Cell[] = [];
   for (let i = 0; i < n; i++) {
     const clump = random() < 0.25 && out.length > 0 ? out[Math.floor(random() * out.length)] : null;
@@ -127,15 +128,15 @@ function detectCells(cells: Cell[], threshold: number, minDistance: number): Cel
 
 const images = new Map<string, string>();
 
-function drawField(well: string, field: string, layer: string): string {
-  const key = `${well}-${field}-${layer}`;
+function drawField(well: string, field: string, layer: string, step = 0): string {
+  const key = `${well}-${field}-${layer}-${step}`;
   const cached = images.get(key);
   if (cached) return cached;
   const canvas = document.createElement("canvas");
   canvas.width = DISPLAY;
   canvas.height = DISPLAY;
   const ctx = canvas.getContext("2d")!;
-  const cells = cellsFor(well, field);
+  const cells = cellsFor(well, field, step);
   if (layer === "probability") {
     ctx.fillStyle = "#f5faff";
     ctx.fillRect(0, 0, DISPLAY, DISPLAY);
@@ -388,28 +389,30 @@ export const demoApi: Api = {
   open_path: () => wait({ ok: true }),
   preview_start: (opts: PreviewOptions) => {
     const id = `p${Date.now()}`;
-    previewFields = opts.wells.flatMap((well) => {
-      const random = rng(seedOf(well));
-      const picks = new Set<number>();
-      while (picks.size < Math.min(opts.per_well, FIELDS)) picks.add(Math.floor(random() * FIELDS));
-      const acq = ACQS.find((a) => a.id === opts.acquisition) ?? ACQS[0];
-      return [...picks].sort((a, b) => a - b).map((f) => ({ well, field: String(f).padStart(2, "0"), time: acq.t, step: ACQS.indexOf(acq) }));
-    });
+    const chosen = ACQS.filter((a) => opts.acquisitions.includes(a.id));
+    previewFields = [...opts.wells].sort().flatMap((well) =>
+      (chosen.length ? chosen : ACQS.slice(0, 1)).flatMap((acq) => {
+        const random = rng(seedOf(`${well}-${acq.id}`));
+        const picks = new Set<number>();
+        while (picks.size < Math.min(opts.per_well, FIELDS)) picks.add(Math.floor(random() * FIELDS));
+        return [...picks].sort((a, b) => a - b).map((f) => ({ well, field: String(f).padStart(2, "0"), time: acq.t, step: ACQS.indexOf(acq) }));
+      }));
     jobs.set(id, { kind: "preview", started: Date.now(), ms: 1400, total: previewFields.length, result: { stopped: false, fields: previewFields.length, skipped: 0, seconds: 1.4, engine: "PyTorch, NVIDIA GeForce RTX 3060" } });
     return wait({ job: id });
   },
   preview_detect: (threshold, minDistance, index): Promise<Detection> => {
     const fields = previewFields.map((f, i) => {
-      const kept = detectCells(cellsFor(f.well, f.field), threshold, minDistance);
-      return { index: i, well: f.well, field: f.field, time: f.time, subfolder: "", file: `${ACQS[f.step].prefix}_${f.time ? `t00${f.time}` : ""}${f.well}f${f.field}d0.TIFF`, count: kept.length, treatment: treatmentFor(f.well), kept };
+      const kept = detectCells(cellsFor(f.well, f.field, f.step), threshold, minDistance);
+      return { index: i, well: f.well, field: f.field, time: f.time, acquisition: ACQS[f.step].id, subfolder: "", file: `${ACQS[f.step].prefix}_${f.time ? `t00${f.time}` : ""}${f.well}f${f.field}d0.TIFF`, count: kept.length, treatment: treatmentFor(f.well), kept };
     });
-    const byWell = new Map<string, { well: string; treatment: string; fields: number; count: number; mean: number }>();
+    const byWell = new Map<string, { well: string; acquisition: string; treatment: string; fields: number; count: number; mean: number }>();
     for (const f of fields) {
-      const e = byWell.get(f.well) ?? { well: f.well, treatment: f.treatment, fields: 0, count: 0, mean: 0 };
+      const key = `${f.well}|${f.acquisition}`;
+      const e = byWell.get(key) ?? { well: f.well, acquisition: f.acquisition, treatment: f.treatment, fields: 0, count: 0, mean: 0 };
       e.fields += 1;
       e.count += f.count;
       e.mean = Math.round((e.count / e.fields) * 10) / 10;
-      byWell.set(f.well, e);
+      byWell.set(key, e);
     }
     const shown = fields[index] ?? fields[0];
     return wait({
@@ -422,7 +425,7 @@ export const demoApi: Api = {
   },
   preview_image: (index, layer) => {
     const f = previewFields[index];
-    return wait(f ? { src: drawField(f.well, f.field, layer), width: DISPLAY, height: DISPLAY } : { src: "", width: 0, height: 0, error: "No preview field." });
+    return wait(f ? { src: drawField(f.well, f.field, layer, f.step), width: DISPLAY, height: DISPLAY } : { src: "", width: 0, height: 0, error: "No preview field." });
   },
   analysis_start: (opts) => {
     const id = `a${Date.now()}`;

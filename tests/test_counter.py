@@ -205,8 +205,12 @@ class EngineCpu(unittest.TestCase):
             inv = scan(tmp)
             images = inv.channel(0)
             run_2 = inv.summary(0)["acquisitions"][1]["id"]
-            fields = choose_fields(images, ["C04"], 2, run_2)
+            fields = choose_fields(images, ["C04"], 2, [run_2])
             self.assertEqual([(f.well, f.prefix) for f in fields], [("C04", RUN_2)] * 2)
+            run_1 = inv.summary(0)["acquisitions"][0]["id"]
+            both = choose_fields(images, ["C04", "B02"], 1, [run_2, run_1])
+            self.assertEqual([(f.well, f.prefix) for f in both],
+                             [("B02", RUN_2), ("B02", RUN_1), ("C04", RUN_2), ("C04", RUN_1)])
             engine = TorchEngine(str(MODEL), "cpu")
             preview = Preview()
 
@@ -214,6 +218,9 @@ class EngineCpu(unittest.TestCase):
                 pass
             progress.stop = threading.Event()
             self.assertFalse(preview.run(fields, engine, {}, {}, progress)["stopped"])
+            shown = preview.detect(0.5, 5, 0)
+            self.assertEqual([(w["well"], w["acquisition"], w["fields"]) for w in shown["wells"]],
+                             [("C04", run_2, 2)])
             for threshold, md in ((0.3, 5), (0.6, 3)):
                 shown = preview.detect(threshold, md, 0)
                 for row, field in zip(shown["fields"], fields):

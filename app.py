@@ -24,7 +24,7 @@ from counter.engine import Engines, list_models  # noqa: E402
 from counter.files import Inventory, scan  # noqa: E402
 from counter.jobs import Jobs  # noqa: E402
 from counter.paths import bundled, default_output_root, frozen  # noqa: E402
-from counter.preview import Preview, choose_fields  # noqa: E402
+from counter.preview import MAX_FIELDS, Preview, choose_fields  # noqa: E402
 from counter.timing import resolve  # noqa: E402
 
 UI_FILE = bundled("frontend", "dist", "index.html")
@@ -167,14 +167,17 @@ class Api:
         model = opts.get("model_path") or ""
         if not os.path.isfile(model):
             return {"error": "Model file not found."}
-        acquisition = opts.get("acquisition") or None
+        acquisitions = [str(a) for a in opts.get("acquisitions") or []]
         images = self._inventory.channel(int(opts.get("channel", 0)))
-        fields = choose_fields(images, wells, int(opts.get("per_well", 3)), acquisition)
+        fields = choose_fields(images, wells, int(opts.get("per_well", 3)), acquisitions)
         if not fields:
             return {"error": "No brightfield image in the test wells."}
+        if len(fields) > MAX_FIELDS:
+            return {"error": f"Too many preview fields: {len(fields)}. Maximum {MAX_FIELDS}. "
+                             "Select fewer wells, time points or fields per well."}
         device = opts.get("device", "gpu")
         key = {"model_path": model, "device": device, "channel": int(opts.get("channel", 0)),
-               "wells": wells, "per_well": int(opts.get("per_well", 3)), "acquisition": acquisition}
+               "wells": wells, "per_well": int(opts.get("per_well", 3)), "acquisitions": acquisitions}
 
         def work(progress):
             progress(0, len(fields), step="Loading model")

@@ -24,7 +24,8 @@ import { PreviewViewer } from "./PreviewViewer";
 import { RunCounts, type RunAcquisition } from "./RunCounts";
 import { TimePoints } from "./TimePoints";
 
-const MAX_TEST_WELLS = 8;
+// Same limit as MAX_FIELDS in counter/preview.py: each field keeps its probability map in RAM
+const MAX_PREVIEW_FIELDS = 96;
 
 type Props = {
   device: DeviceInfo;
@@ -58,7 +59,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
   const [outputState, setOutputState] = useState<{ exists: boolean; results: boolean } | null>(null);
 
   const [wells, setWells] = useState<Set<string>>(new Set());
-  const [acq, setAcq] = useState<string | null>(null);
+  const [acqs, setAcqs] = useState<string[]>([]);
   const [previewStatus, setPreviewStatus] = useState<JobStatus | null>(null);
   const [previewKey, setPreviewKey] = useState("");
   const [previewError, setPreviewError] = useState("");
@@ -109,7 +110,11 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
   // Test-well acquisition: first included one when the current one is gone
   useEffect(() => {
     const rows = ordered(timeTable?.rows ?? []);
-    if (!rows.some((r) => r.id === acq)) setAcq(rows[0]?.id ?? null);
+    const ids = rows.map((r) => r.id);
+    setAcqs((current) => {
+      const kept = ids.filter((id) => current.includes(id));
+      return kept.length ? kept : ids.slice(0, 1);
+    });
   }, [timeTable]);
 
   async function scanFolders(folders: string[], changed: { output: boolean; timing?: Timing } | false) {
@@ -216,18 +221,19 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
   // Preview
   const keyNow = JSON.stringify({
     model: s.model_path, device: effectiveDevice, channel: s.channel,
-    wells: [...wells].sort(), per_well: s.preview_fields, acq,
+    wells: [...wells].sort(), per_well: s.preview_fields, acqs,
   });
   const stale = detection !== null && previewKey !== keyNow;
 
-  const runPreview = useCallback(async (selected?: string[]) => {
+  const runPreview = useCallback(async (selected?: string[], times?: string[]) => {
     const bridge = api();
     if (!bridge || !effectiveDevice) return;
     const chosen = selected ?? [...wells];
+    const timesChosen = times ?? acqs;
     setPreviewError("");
     const started = await bridge.preview_start({
       model_path: s.model_path, device: effectiveDevice, batch_size: s.batch_size, channel: s.channel,
-      wells: chosen, per_well: s.preview_fields, acquisition: acq,
+      wells: chosen, per_well: s.preview_fields, acquisitions: timesChosen,
     });
     if (started.error || !started.job) {
       setPreviewError(started.error ?? "Preview not started.");
@@ -235,7 +241,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
     }
     const key = JSON.stringify({
       model: s.model_path, device: effectiveDevice, channel: s.channel,
-      wells: [...chosen].sort(), per_well: s.preview_fields, acq,
+      wells: [...chosen].sort(), per_well: s.preview_fields, acqs: timesChosen,
     });
     setPreviewStatus({ state: "running", done: 0, total: 0, info: { step: "Loading model" }, seconds: 0 });
     follow(started.job, async (status) => {
@@ -250,7 +256,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
         setPreviewError(status.error ?? "Preview failed.");
       }
     });
-  }, [wells, effectiveDevice, s.model_path, s.batch_size, s.channel, s.preview_fields, s.threshold, s.min_distance, acq]);
+  }, [wells, effectiveDevice, s.model_path, s.batch_size, s.channel, s.preview_fields, s.threshold, s.min_distance, acqs]);
 
   // Live detection: threshold, minimum distance and field change re-run peaks only
   useEffect(() => {
@@ -271,15 +277,18 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
   // Demo build: open with a preview or a run
   const autoDone = useRef(false);
   useEffect(() => {
-    if (autoDone.current || !input || !timeTable || !acq || !effectiveDevice || !model) return;
+    if (autoDone.current || !input || !timeTable || !acqs.length || !effectiveDevice || !model) return;
     autoDone.current = true;
     if (autoTiming) setTimeOpen(true);
     if (autoPreview?.length) {
+      // First and last time point, to show a preview across time points
+      const times = timeRows.length > 1 ? [timeRows[0].id, timeRows[timeRows.length - 1].id] : acqs;
       setWells(new Set(autoPreview));
-      runPreview(autoPreview);
+      setAcqs(times);
+      runPreview(autoPreview, times);
     }
     if (autoRun) startAnalysis();
-  }, [input, timeTable, acq, effectiveDevice, model]);
+  }, [input, timeTable, acqs, effectiveDevice, model]);
 
   // Analysis
   const blockers = useMemo(() => {
@@ -328,7 +337,7 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
     setWells((current) => {
       const next = new Set(current);
       if (next.has(w)) next.delete(w);
-      else if (next.size < MAX_TEST_WELLS) next.add(w);
+      else next.add(w);
       return next;
     });
   }
@@ -337,6 +346,9 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
   const locked = analysisRunning;
   const timeRows = ordered(timeTable?.rows ?? []);
   const showCounts = panel === "counts" && job !== null;
+  const plannedFields = wells.size * Math.max(1, acqs.length) * s.preview_fields;
+  const tooMany = plannedFields > MAX_PREVIEW_FIELDS;
+  const acqNames = Object.fromEntries(timeRows.map((r) => [r.id, hoursText(r.hours)]));
 
   return (
     <div className="flex min-h-full flex-col">
@@ -584,19 +596,27 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
               <>
                 <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2">
                   {timeRows.length > 1 && (
-                    <label className="flex min-w-0 items-center gap-2">
-                      <span className="text-[12px] text-slate">Acquisition</span>
-                      <select
-                        value={acq ?? ""}
-                        disabled={previewRunning}
-                        onChange={(e) => setAcq(e.target.value)}
-                        className="h-8 min-w-0 max-w-[340px] truncate rounded-full border border-line bg-surface px-3 font-mono text-[12px] text-ink"
-                      >
-                        {timeRows.map((r) => (
-                          <option key={r.id} value={r.id}>{acqLabel(r)}</option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Time points">
+                      <span className="mr-1 text-[12px] text-slate">Time points</span>
+                      {timeRows.map((r) => {
+                        const on = acqs.includes(r.id);
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            aria-pressed={on}
+                            title={acqLabel(r)}
+                            disabled={previewRunning || (on && acqs.length === 1)}
+                            onClick={() => setAcqs(on ? acqs.filter((a) => a !== r.id) : timeRows.map((x) => x.id).filter((id) => id === r.id || acqs.includes(id)))}
+                            className={`h-7 rounded-full border px-2.5 font-mono text-[12px] transition-colors disabled:cursor-default ${
+                              on ? "border-azure-deep bg-mist font-semibold text-azure-deep" : "border-line text-slate hover:border-azure-deep hover:text-azure-deep"
+                            }`}
+                          >
+                            {hoursText(r.hours)}
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                   <div className="flex items-center gap-2">
                     <span className="text-[12px] text-slate">Fields per well</span>
@@ -609,14 +629,19 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
                   <Button
                     onClick={() => runPreview()}
-                    disabled={!wells.size || !model || !effectiveDevice || previewRunning || analysisRunning}
+                    disabled={!wells.size || tooMany || !model || !effectiveDevice || previewRunning || analysisRunning}
                     icon={<Play size={14} />}
                   >
                     Run preview
                   </Button>
-                  <p className="font-mono text-[13px] text-ink">
+                  <p className="min-w-0 font-mono text-[13px] text-ink">
                     {wells.size ? [...wells].sort().join("  ") : <span className="font-sans text-slate">No test well</span>}
                   </p>
+                  {wells.size > 0 && (
+                    <p className={`text-[12px] ${tooMany ? "text-error" : "text-slate"}`}>
+                      Up to <span className="font-mono">{plannedFields}</span> fields
+                    </p>
+                  )}
                   {previewRunning && previewStatus && (
                     <div className="ml-auto flex min-w-[220px] flex-col gap-1.5">
                       <ProgressBar done={previewStatus.done} total={previewStatus.total || 1} />
@@ -632,12 +657,14 @@ export function Analysis({ device, settings, onSettings, onResult, onOpenResults
                   )}
                 </div>
                 <p className="mt-2 text-[12px] leading-relaxed text-slate">
-                  Up to {MAX_TEST_WELLS} wells. The model runs once on the preview fields. Threshold and minimum distance then update the count at once.
+                  The model runs once on the preview fields. Threshold and minimum distance then update the count at once.
+                  Maximum {MAX_PREVIEW_FIELDS} fields: wells x time points x fields per well.
                 </p>
+                {tooMany && <Warn>Too many preview fields. Select fewer wells, time points or fields per well.</Warn>}
                 {previewError && <Warn>{previewError}</Warn>}
                 {stale && !previewRunning && <Warn>Settings changed after the preview. Run the preview again.</Warn>}
                 {detection && (
-                  <PreviewViewer detection={detection} runId={runId} index={fieldIndex} onIndex={setFieldIndex} busy={detecting || previewRunning} />
+                  <PreviewViewer detection={detection} runId={runId} index={fieldIndex} onIndex={setFieldIndex} busy={detecting || previewRunning} names={acqNames} />
                 )}
               </>
             )}

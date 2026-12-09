@@ -20,18 +20,25 @@ from .files import Image, well_sort_key
 from .qc import display_image
 
 DISPLAY_MAX = 1024
+# Each field keeps its probability map in RAM, about 16 MB for 2048 x 2048 images
+MAX_FIELDS = 96
 
 
-def choose_fields(images: list[Image], wells: list[str], per_well: int, acquisition: str | None,
-                  seed: int = 0) -> list[Image]:
+def choose_fields(images: list[Image], wells: list[str], per_well: int,
+                  acquisitions: list[str] | str | None, seed: int = 0) -> list[Image]:
+    """Random fields per well and acquisition; order: well, then acquisition as given, then field"""
+    if isinstance(acquisitions, str):
+        acquisitions = [acquisitions]
+    wanted = list(dict.fromkeys(acquisitions)) if acquisitions else [None]
     rng = random.Random(seed)
     chosen: list[Image] = []
     for well in sorted(set(wells), key=well_sort_key):
-        pool = [im for im in images if im.well == well and (acquisition is None or im.acquisition == acquisition)]
-        pool.sort(key=lambda im: (im.subfolder, im.field))
-        if len(pool) > per_well:
-            pool = sorted(rng.sample(pool, per_well), key=lambda im: (im.subfolder, im.field))
-        chosen += pool
+        for acq in wanted:
+            pool = [im for im in images if im.well == well and (acq is None or im.acquisition == acq)]
+            pool.sort(key=lambda im: (im.subfolder, im.field))
+            if len(pool) > per_well:
+                pool = sorted(rng.sample(pool, per_well), key=lambda im: (im.subfolder, im.field))
+            chosen += pool
     return chosen
 
 
@@ -67,6 +74,7 @@ class Preview:
         started = time.time()
         loaded: list[tuple[Image, np.ndarray]] = []
         total = len(fields)
+        order = {id(im): i for i, im in enumerate(fields)}
         progress(0, total, step="Loading images")
         with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
             for im, raw in zip(fields, pool.map(lambda f: load_image(f.path), fields)):
@@ -97,7 +105,7 @@ class Preview:
                     })
                 done += len(part)
                 progress(done, total, step="Model")
-        out.sort(key=lambda f: (well_sort_key(f["image"].well), f["image"].subfolder, f["image"].field))
+        out.sort(key=lambda f: order[id(f["image"])])
         with self._lock:
             self.fields = out
             self.key = key
@@ -143,22 +151,24 @@ class Preview:
                 kept = detect(field["probs"], threshold, min_distance)
             im: Image = field["image"]
             rows.append({"index": i, "well": im.well, "field": im.field, "time": im.time,
-                         "subfolder": im.subfolder, "file": im.name, "count": int(len(kept)),
-                         "treatment": field["treatment"]})
+                         "acquisition": im.acquisition, "subfolder": im.subfolder, "file": im.name,
+                         "count": int(len(kept)), "treatment": field["treatment"]})
             if i == index:
                 s = field["scale"]
                 points = [[round(float(c) * s + s / 2, 1), round(float(r) * s + s / 2, 1)] for r, c in kept]
-        wells: dict[str, dict] = {}
+        # One row per well and acquisition, in field order
+        wells: dict[tuple[str, str], dict] = {}
         for row in rows:
-            entry = wells.setdefault(row["well"], {"well": row["well"], "treatment": row["treatment"],
-                                                   "fields": 0, "count": 0})
+            entry = wells.setdefault((row["well"], row["acquisition"]), {
+                "well": row["well"], "acquisition": row["acquisition"], "treatment": row["treatment"],
+                "fields": 0, "count": 0})
             entry["fields"] += 1
             entry["count"] += row["count"]
         for entry in wells.values():
             entry["mean"] = round(entry["count"] / max(1, entry["fields"]), 1)
         shown = fields[index] if 0 <= index < len(fields) else fields[0]
         h, w = shown["bf"].shape
-        return {"fields": rows, "wells": sorted(wells.values(), key=lambda e: well_sort_key(e["well"])),
+        return {"fields": rows, "wells": list(wells.values()),
                 "points": points, "width": w, "height": h}
 
     def image(self, index: int, layer: str) -> dict:

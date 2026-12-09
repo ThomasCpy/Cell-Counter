@@ -5,7 +5,8 @@ scikit-image
 scipy
 tensorboard
 onnxruntime-gpu
-matplotlib
+# matplotlib 3.11 draws Calibri text blank at some pixel sizes
+matplotlib>=3.10,<3.11
 pytest
 tqdm
 openpyxl

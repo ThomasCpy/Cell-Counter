@@ -5,12 +5,14 @@ import { Segmented, Switch } from "./controls";
 
 export type Layer = "brightfield" | "probability";
 
-export function PreviewViewer({ detection, runId, index, onIndex, busy }: {
+export function PreviewViewer({ detection, runId, index, onIndex, busy, names }: {
   detection: Detection;
   runId: number;
   index: number;
   onIndex: (i: number) => void;
   busy: boolean;
+  /** Acquisition id to time label, for example 24.12 h */
+  names: Record<string, string>;
 }) {
   const [layer, setLayer] = useState<Layer>("brightfield");
   const [marks, setMarks] = useState(true);
@@ -27,6 +29,8 @@ export function PreviewViewer({ detection, runId, index, onIndex, busy }: {
   }, [index, layer, runId]);
 
   if (!field) return null;
+  const several = new Set(fields.map((f) => f.acquisition)).size > 1;
+  const name = (id: string) => names[id] ?? "time not set";
   const maxMean = Math.max(1, ...detection.wells.map((w) => w.mean));
   const radius = Math.max(4, detection.width / 150);
 
@@ -46,6 +50,7 @@ export function PreviewViewer({ detection, runId, index, onIndex, busy }: {
         <div className="min-w-0">
           <p className="font-mono text-[13px] font-medium text-ink">
             {field.well} field {field.field}
+            {several && <span className="ml-2 text-azure-deep">{name(field.acquisition)}</span>}
           </p>
           <p className="truncate text-[12px] text-slate" title={field.file}>
             Field {index + 1} of {fields.length}, {field.treatment}
@@ -99,6 +104,7 @@ export function PreviewViewer({ detection, runId, index, onIndex, busy }: {
                 }`}
               >
                 <span>{f.well}</span>
+                {several && <span className="text-slate">{name(f.acquisition)}</span>}
                 <span className="text-slate">f{f.field}</span>
                 <span className="tabular-nums">{num(f.count)}</span>
               </button>
@@ -111,6 +117,7 @@ export function PreviewViewer({ detection, runId, index, onIndex, busy }: {
         <thead>
           <tr className="text-left text-[12px] text-slate">
             <th className="pb-2 font-medium">Well</th>
+            {several && <th className="pb-2 font-medium">Time point</th>}
             <th className="pb-2 font-medium">Treatment</th>
             <th className="pb-2 text-right font-medium">Fields</th>
             <th className="pb-2 text-right font-medium">Cells</th>
@@ -119,8 +126,9 @@ export function PreviewViewer({ detection, runId, index, onIndex, busy }: {
         </thead>
         <tbody>
           {detection.wells.map((w) => (
-            <tr key={w.well} className="border-t border-line">
+            <tr key={`${w.well}|${w.acquisition}`} className="border-t border-line">
               <td className="py-2 font-mono font-medium text-ink">{w.well}</td>
+              {several && <td className="py-2 font-mono text-ink">{name(w.acquisition)}</td>}
               <td className="max-w-[220px] truncate py-2 text-ink" title={w.treatment}>{w.treatment}</td>
               <td className="py-2 text-right font-mono tabular-nums text-slate">{w.fields}</td>
               <td className="py-2 text-right font-mono tabular-nums text-ink">{num(w.count)}</td>

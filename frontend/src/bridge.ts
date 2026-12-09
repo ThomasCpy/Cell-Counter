@@ -109,13 +109,14 @@ export type FieldRow = {
   well: string;
   field: string;
   time: number;
+  acquisition: string;
   subfolder: string;
   file: string;
   count: number;
   treatment: string;
 };
 
-export type WellRow = { well: string; treatment: string; fields: number; count: number; mean: number };
+export type WellRow = { well: string; acquisition: string; treatment: string; fields: number; count: number; mean: number };
 
 export type Detection = {
   fields: FieldRow[];
@@ -183,7 +184,7 @@ export type PreviewOptions = {
   channel: number;
   wells: string[];
   per_well: number;
-  acquisition: string | null;
+  acquisitions: string[];
 };
 
 export type AnalysisOptions = {
