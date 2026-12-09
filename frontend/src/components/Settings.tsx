@@ -139,7 +139,7 @@ export function Settings({ settings, device, version, onSettings, onCheck }: {
         </Row>
       </Card>
 
-      <p className="mt-6 text-[12px] text-slate">Cell Counter <span className="font-mono">{version}</span></p>
+      <p className="mt-6 text-[12px] text-slate">Cell Counter <span className="font-mono">{version}</span>, Thomas Charpenay</p>
     </div>
   );
 }
