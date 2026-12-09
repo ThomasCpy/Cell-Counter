@@ -9,3 +9,14 @@ matplotlib
 pytest
 tqdm
 openpyxl
+# cellpose: only required to (re)generate training labels via generate_labels.py
+# (run on a GPU machine). Not needed for train.py / inference.py.
+# cellpose
+
+# Desktop app
+pywebview==6.2.1
+pandas
+seaborn
+pillow
+tifffile
+pyinstaller

@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+/* Fonts bundled locally, latin subset */
+@import "@fontsource/sora/latin-400.css";
+@import "@fontsource/sora/latin-600.css";
+@import "@fontsource/sora/latin-700.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+
+/* SPICA art direction: white and blue-grey neutrals, one azure accent */
+@theme {
+  --color-azure: #00b2ff;
+  --color-azure-deep: #0077cc;
+  --color-mist: #eaf7ff;
+  --color-frost: #f5faff;
+  --color-ink: #0b1b2b;
+  --color-slate: #5b6b7c;
+  --color-line: #e3ebf3;
+  --color-surface: #ffffff;
+  --color-azure-hover: #0068b3;
+  --color-on-accent: #ffffff;
+
+  --color-warn-bg: #fef3c7;
+  --color-warn-ink: #92400e;
+  --color-warn-line: #fcd34d;
+  --color-error: #b42318;
+
+  /* Sequential data ramp, zero step then four */
+  --color-seq-0: #f5faff;
+  --color-seq-1: #99deff;
+  --color-seq-2: #4dc9ff;
+  --color-seq-3: #00b2ff;
+  --color-seq-4: #0077cc;
+  --color-on-seq-1: #0b1b2b;
+  --color-on-seq-2: #0b1b2b;
+  --color-on-seq-3: #0b1b2b;
+  --color-on-seq-4: #ffffff;
+  --color-faint: #d5e3ef;
+
+  --font-sans: "Sora", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-azure: #33c2ff;
+  --color-azure-deep: #5ccbff;
+  --color-mist: #13283d;
+  --color-frost: #0a121c;
+  --color-ink: #e7eef5;
+  --color-slate: #95a5b5;
+  --color-line: #223247;
+  --color-surface: #101b28;
+  --color-azure-hover: #8adaff;
+  --color-on-accent: #04121f;
+  --color-warn-bg: #3a2a10;
+  --color-warn-ink: #f5c46b;
+  --color-warn-line: #6b5420;
+  --color-error: #ff8a80;
+  --color-seq-0: #0e1a27;
+  --color-seq-1: #276fa0;
+  --color-seq-2: #2f9edb;
+  --color-seq-3: #48bdf5;
+  --color-seq-4: #9be0ff;
+  --color-on-seq-1: #ffffff;
+  --color-on-seq-2: #04121f;
+  --color-on-seq-3: #04121f;
+  --color-on-seq-4: #04121f;
+  --color-faint: #2c3d52;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background: var(--color-frost);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+  }
+
+  nav,
+  aside header,
+  button,
+  label {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-azure);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Range input: 7 px rounded track, azure fill set by --fill */
+.slider {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--color-azure) var(--fill, 0%), var(--color-mist) var(--fill, 0%));
+}
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: -5.5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 2px solid var(--color-azure-deep);
+}
+.slider:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Long paths: keep the end visible */
+.path-tail {
+  direction: rtl;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
